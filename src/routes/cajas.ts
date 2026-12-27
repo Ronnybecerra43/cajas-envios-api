@@ -1,19 +1,23 @@
 import { Router, Request, Response } from "express";
 import { pool } from "../db";
-import { Caja, esCiudadValida, esEstadoValido, esTamanoValido } from "../types";
+import {
+  esCiudadValida,
+  esEstadoValido,
+  esTamanoValido,
+} from "../types";
 
 const router = Router();
 
 interface CajaRow {
   id: string;
-  ciudad: Caja["ciudad"];
+  ciudad: string;
   almacen_id: string;
-  tamano: Caja["tamano"];
+  tamano: string;
   alquiler_mensual_bs: number;
-  estado: Caja["estado"];
+  estado: string;
 }
 
-function mapRowToCaja(row: CajaRow): Caja {
+function mapRowToCaja(row: CajaRow) {
   return {
     id: row.id,
     ciudad: row.ciudad,
@@ -24,6 +28,7 @@ function mapRowToCaja(row: CajaRow): Caja {
   };
 }
 
+// GET /cajas (opcional ?ciudad=SCZ|LPZ|CBB)
 router.get("/", async (req: Request, res: Response) => {
   const ciudadParam = req.query.ciudad;
 
@@ -42,9 +47,9 @@ router.get("/", async (req: Request, res: Response) => {
           "SELECT id, ciudad, almacen_id, tamano, alquiler_mensual_bs, estado FROM cajas ORDER BY id"
         );
 
-    const cajas: Caja[] = result.rows.map(mapRowToCaja);
+    const cajas = result.rows.map(mapRowToCaja);
     const totalMensualBs = cajas.reduce(
-      (acc: number, c: Caja) => acc + c.alquilerMensualBs,
+      (acc, c) => acc + c.alquilerMensualBs,
       0
     );
 
@@ -59,9 +64,9 @@ router.get("/", async (req: Request, res: Response) => {
   }
 });
 
+// POST /cajas
 router.post("/", async (req: Request, res: Response) => {
-  const { id, ciudad, almacenId, tamano, alquilerMensualBs } =
-    req.body as Partial<Caja>;
+  const { id, ciudad, almacenId, tamano, alquilerMensualBs } = req.body;
 
   if (
     !id ||
@@ -83,6 +88,7 @@ router.post("/", async (req: Request, res: Response) => {
     const existente = await pool.query("SELECT 1 FROM cajas WHERE id = $1", [
       id,
     ]);
+
     if (existente.rowCount && existente.rowCount > 0) {
       res.status(409).json({ error: `Ya existe una caja con el id ${id}.` });
       return;
@@ -102,9 +108,10 @@ router.post("/", async (req: Request, res: Response) => {
   }
 });
 
+// PATCH /cajas/:id/estado
 router.patch("/:id/estado", async (req: Request, res: Response) => {
   const id = String(req.params.id);
-  const { estado } = req.body as { estado?: unknown };
+  const { estado } = req.body;
 
   if (!esEstadoValido(estado)) {
     res.status(400).json({
@@ -131,6 +138,31 @@ router.patch("/:id/estado", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("Error al actualizar estado:", err);
     res.status(500).json({ error: "Error interno al actualizar el estado." });
+  }
+});
+
+// DELETE /cajas/:id
+router.delete("/:id", async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+
+  try {
+    const result = await pool.query(
+      "DELETE FROM cajas WHERE id = $1 RETURNING id",
+      [id]
+    );
+
+    if (result.rowCount === 0) {
+      res.status(404).json({ error: `No se encontró la caja ${id}.` });
+      return;
+    }
+
+    res.json({
+      mensaje: `Caja ${id} eliminada correctamente.`,
+      id: result.rows[0].id,
+    });
+  } catch (err) {
+    console.error("Error al eliminar caja:", err);
+    res.status(500).json({ error: "Error interno al eliminar la caja." });
   }
 });
 
