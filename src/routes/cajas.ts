@@ -17,6 +17,14 @@ interface CajaRow {
   estado: string;
 }
 
+interface MovimientoRow {
+  id: number;
+  caja_id: string;
+  estado_anterior: string | null;
+  estado_nuevo: string;
+  creado_en: string;
+}
+
 function mapRowToCaja(row: CajaRow) {
   return {
     id: row.id,
@@ -84,27 +92,42 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
+  const client = await pool.connect();
+
   try {
-    const existente = await pool.query("SELECT 1 FROM cajas WHERE id = $1", [
+    await client.query("BEGIN");
+
+    const existente = await client.query("SELECT 1 FROM cajas WHERE id = $1", [
       id,
     ]);
 
     if (existente.rowCount && existente.rowCount > 0) {
+      await client.query("ROLLBACK");
       res.status(409).json({ error: `Ya existe una caja con el id ${id}.` });
       return;
     }
 
-    const insertResult = await pool.query<CajaRow>(
+    const insertResult = await client.query<CajaRow>(
       `INSERT INTO cajas (id, ciudad, almacen_id, tamano, alquiler_mensual_bs, estado)
        VALUES ($1, $2, $3, $4, $5, 'almacenada')
        RETURNING id, ciudad, almacen_id, tamano, alquiler_mensual_bs, estado`,
       [id, ciudad, almacenId, tamano, Math.round(alquilerMensualBs)]
     );
 
+    await client.query(
+      `INSERT INTO movimientos (caja_id, estado_anterior, estado_nuevo)
+       VALUES ($1, NULL, 'almacenada')`,
+      [id]
+    );
+
+    await client.query("COMMIT");
     res.status(201).json(mapRowToCaja(insertResult.rows[0]));
   } catch (err) {
+    await client.query("ROLLBACK");
     console.error("Error al crear caja:", err);
     res.status(500).json({ error: "Error interno al crear la caja." });
+  } finally {
+    client.release();
   }
 });
 
@@ -120,8 +143,25 @@ router.patch("/:id/estado", async (req: Request, res: Response) => {
     return;
   }
 
+  const client = await pool.connect();
+
   try {
-    const updateResult = await pool.query<CajaRow>(
+    await client.query("BEGIN");
+
+    const actual = await client.query<{ estado: string }>(
+      "SELECT estado FROM cajas WHERE id = $1 FOR UPDATE",
+      [id]
+    );
+
+    if (actual.rowCount === 0) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: `No se encontró la caja ${id}.` });
+      return;
+    }
+
+    const estadoAnterior = actual.rows[0].estado;
+
+    const updateResult = await client.query<CajaRow>(
       `UPDATE cajas
        SET estado = $1, actualizado_en = NOW()
        WHERE id = $2
@@ -129,15 +169,44 @@ router.patch("/:id/estado", async (req: Request, res: Response) => {
       [estado, id]
     );
 
-    if (updateResult.rowCount === 0) {
-      res.status(404).json({ error: `No se encontró la caja ${id}.` });
-      return;
-    }
+    await client.query(
+      `INSERT INTO movimientos (caja_id, estado_anterior, estado_nuevo)
+       VALUES ($1, $2, $3)`,
+      [id, estadoAnterior, estado]
+    );
 
+    await client.query("COMMIT");
     res.json(mapRowToCaja(updateResult.rows[0]));
   } catch (err) {
+    await client.query("ROLLBACK");
     console.error("Error al actualizar estado:", err);
     res.status(500).json({ error: "Error interno al actualizar el estado." });
+  } finally {
+    client.release();
+  }
+});
+
+// GET /cajas/:id/movimientos
+router.get("/:id/movimientos", async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+
+  try {
+    const result = await pool.query<MovimientoRow>(
+      `SELECT id, caja_id, estado_anterior, estado_nuevo, creado_en
+       FROM movimientos
+       WHERE caja_id = $1
+       ORDER BY creado_en DESC, id DESC`,
+      [id]
+    );
+
+    res.json({
+      cajaId: id,
+      total: result.rows.length,
+      movimientos: result.rows,
+    });
+  } catch (err) {
+    console.error("Error al consultar movimientos:", err);
+    res.status(500).json({ error: "Error interno al consultar movimientos." });
   }
 });
 
