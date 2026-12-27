@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Cajas y Envíos</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #16202a;
+      --muted: #52606d;
+      --border: #d9e2ec;
+      --primary: #0f52ba;
+      --primary-hover: #0b3f8f;
+      --ok-bg: #e6f4ea;
+      --ok-text: #137333;
+      --warn-bg: #fef7e0;
+      --warn-text: #945d00;
+      --info-bg: #e8f0fe;
+      --info-text: #1967d2;
+      --danger: #b42318;
+      --danger-bg: #fef3f2;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      font-size: 17px;
+      line-height: 1.45;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 18px 56px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 2px solid transparent;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--card);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn:hover { background: #eef2f6; }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      border-color: #fecdca;
+      color: var(--danger);
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .kpi-label { font-size: 15px; color: var(--muted); }
+    .kpi-value { font-size: 32px; font-weight: 800; margin-top: 4px; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+
+    input, select {
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      font-size: 16px;
+      color: var(--text);
+      background: #fff;
+    }
+
+    .search { flex: 1 1 260px; }
+
+    .toast {
+      display: none;
+      padding: 14px 18px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      font-weight: 600;
+      border: 2px solid transparent;
+    }
+
+    .toast.show { display: block; }
+    .toast.ok { background: var(--ok-bg); color: var(--ok-text); border-color: #b7e1cd; }
+    .toast.err { background: var(--danger-bg); color: var(--danger); border-color: #fecdca; }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 14px;
+    }
+
+    .caja-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .caja-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .caja-id { font-size: 21px; font-weight: 800; }
+    .caja-meta { color: var(--muted); font-size: 15px; }
+
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .st-almacenada { background: var(--info-bg); color: var(--info-text); }
+    .st-en_camino { background: var(--warn-bg); color: var(--warn-text); }
+    .st-entregada { background: var(--ok-bg); color: var(--ok-text); }
+
+    .caja-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .caja-actions .full { grid-column: 1 / -1; }
+
+    dialog {
+      width: min(520px, 94vw);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.18);
+    }
+
+    dialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field label { font-weight: 700; font-size: 15px; }
+
+    .timeline { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+    .timeline li {
+      border-left: 4px solid var(--primary);
+      background: var(--bg);
+      padding: 10px 14px;
+      border-radius: 0 10px 10px 0;
+    }
+
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+    .empty {
+      background: var(--card);
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Cajas y Envíos</h1>
+        <p class="subtitle">Control simple de cajas en Santa Cruz, La Paz y Cochabamba</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn" id="btnRefresh" type="button">Actualizar</button>
+        <button class="btn btn-primary" id="btnOpenCreate" type="button">+ Nueva caja</button>
+      </div>
+    </header>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Total de cajas</div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">En camino</div>
+        <div class="kpi-value" id="kpiCamino">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Entregadas</div>
+        <div class="kpi-value" id="kpiEntregadas">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Ingreso mensual (Bs)</div>
+        <div class="kpi-value" id="kpiBs">0</div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <input class="search" id="searchInput" type="search" placeholder="Buscar por código o almacén (ej. CAJA-01, ALM-SCZ)..." />
+      <select id="cityFilter" aria-label="Filtrar por ciudad">
+        <option value="">Todas las ciudades</option>
+        <option value="SCZ">Santa Cruz (SCZ)</option>
+        <option value="LPZ">La Paz (LPZ)</option>
+        <option value="CBB">Cochabamba (CBB)</option>
+      </select>
+      <select id="stateFilter" aria-label="Filtrar por estado">
+        <option value="">Todos los estados</option>
+        <option value="almacenada">Almacenada</option>
+        <option value="en_camino">En camino</option>
+        <option value="entregada">Entregada</option>
+      </select>
+    </section>
+
+    <main id="listArea" class="grid-cards"></main>
+  </div>
+
+  <dialog id="createDialog">
+    <form id="createForm">
+      <h2 style="margin-top:0;">Registrar nueva caja</h2>
+      <div class="field">
+        <label for="id">Código de caja</label>
+        <input id="id" name="id" required placeholder="Ej: CAJA-101" />
+      </div>
+      <div class="field">
+        <label for="ciudad">Ciudad</label>
+        <select id="ciudad" name="ciudad" required>
+          <option value="SCZ">Santa Cruz (SCZ)</option>
+          <option value="LPZ">La Paz (LPZ)</option>
+          <option value="CBB">Cochabamba (CBB)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="almacenId">Almacén</label>
+        <input id="almacenId" name="almacenId" required placeholder="Ej: ALM-CENTRAL" />
+      </div>
+      <div class="field">
+        <label for="tamano">Tamaño</label>
+        <select id="tamano" name="tamano" required>
+          <option value="S">Pequeña (S)</option>
+          <option value="M">Mediana (M)</option>
+          <option value="L">Grande (L)</option>
+          <option value="XL">Extra grande (XL)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="alquilerMensualBs">Alquiler mensual (Bs)</label>
+        <input id="alquilerMensualBs" name="alquilerMensualBs" type="number" min="1" required placeholder="Ej: 120" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="btnCancelCreate">Cancelar</button>
+        <button class="btn btn-primary" type="submit">Guardar caja</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="historyDialog">
+    <h2 id="historyTitle" style="margin-top:0;">Recorrido de la caja</h2>
+    <ul id="historyList" class="timeline"></ul>
+    <div class="modal-actions">
+      <button class="btn btn-primary" type="button" id="btnCloseHistory">Cerrar</button>
+    </div>
+  </dialog>
+
+  <script>
+    const ESTADO_TEXTO = {
+      almacenada: "Almacenada",
+      en_camino: "En camino",
+      entregada: "Entregada",
+    };
+
+    const CIUDAD_TEXTO = {
+      SCZ: "Santa Cruz",
+      LPZ: "La Paz",
+      CBB: "Cochabamba",
+    };
+
+    let cajasCache = [];
+
+    function showToast(msg, type = "ok") {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `toast show ${type}`;
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.className = "toast"; }, 4000);
+    }
+
+    async function loadCajas() {
+      const ciudad = document.getElementById("cityFilter").value;
+      const url = ciudad ? `/cajas?ciudad=${encodeURIComponent(ciudad)}` : "/cajas";
+      const listArea = document.getElementById("listArea");
+      listArea.innerHTML = `<div class="empty" style="grid-column:1/-1;">Cargando cajas...</div>`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudieron cargar las cajas.");
+        cajasCache = data.cajas || [];
+        renderAll();
+      } catch (err) {
+        showToast(err.message || "Error de conexión. Si el servidor estaba dormido, reintenta.", "err");
+        listArea.innerHTML = `<div class="empty" style="grid-column:1/-1;">No se pudo cargar la lista. Pulsa <strong>Actualizar</strong>.</div>`;
+      }
+    }
+
+    function renderAll() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const stateFilter = document.getElementById("stateFilter").value;
+
+      const filtradas = cajasCache.filter((c) => {
+        const matchState = !stateFilter || c.estado === stateFilter;
+        const matchText = !q || c.id.toLowerCase().includes(q) || c.almacenId.toLowerCase().includes(q);
+        return matchState && matchText;
+      });
+
+      document.getElementById("kpiTotal").textContent = cajasCache.length;
+      document.getElementById("kpiCamino").textContent = cajasCache.filter((c) => c.estado === "en_camino").length;
+      document.getElementById("kpiEntregadas").textContent = cajasCache.filter((c) => c.estado === "entregada").length;
+      const totalBs = cajasCache.reduce((acc, c) => acc + Number(c.alquilerMensualBs || 0), 0);
+      document.getElementById("kpiBs").textContent = totalBs.toLocaleString("es-BO");
+
+      const listArea = document.getElementById("listArea");
+      if (!filtradas.length) {
+        listArea.innerHTML = `<div class="empty" style="grid-column:1/-1;">No hay cajas que coincidan con el filtro.</div>`;
+        return;
+      }
+
+      listArea.innerHTML = filtradas.map((c) => `
+        <article class="caja-card">
+          <div class="caja-top">
+            <div>
+              <div class="caja-id">${escapeHtml(c.id)}</div>
+              <div class="caja-meta">${CIUDAD_TEXTO[c.ciudad] || c.ciudad} · ${escapeHtml(c.almacenId)} · Tamaño ${escapeHtml(c.tamano)}</div>
+            </div>
+            <span class="badge st-${escapeHtml(c.estado)}">${ESTADO_TEXTO[c.estado] || c.estado}</span>
+          </div>
+          <div style="font-weight:700;">Alquiler: Bs ${Number(c.alquilerMensualBs).toLocaleString("es-BO")} / mes</div>
+          <div class="caja-actions">
+            <select aria-label="Cambiar estado de ${escapeHtml(c.id)}" onchange="changeEstado('${escapeJs(c.id)}', this.value)">
+              <option value="almacenada" ${c.estado === "almacenada" ? "selected" : ""}>Almacenada</option>
+              <option value="en_camino" ${c.estado === "en_camino" ? "selected" : ""}>En camino</option>
+              <option value="entregada" ${c.estado === "entregada" ? "selected" : ""}>Entregada</option>
+            </select>
+            <button class="btn" type="button" onclick="openHistory('${escapeJs(c.id)}')">Ver recorrido</button>
+            <button class="btn btn-danger full" type="button" onclick="deleteCaja('${escapeJs(c.id)}')">Eliminar caja</button>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function escapeJs(s) {
+      return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    async function changeEstado(id, estado) {
+      try {
+        const res = await fetch(`/cajas/${encodeURIComponent(id)}/estado`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estado }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo cambiar el estado.");
+        showToast(`Caja ${id} marcada como "${ESTADO_TEXTO[estado] || estado}".`);
+        await loadCajas();
+      } catch (err) {
+        showToast(err.message, "err");
+        await loadCajas();
+      }
+    }
+
+    async function openHistory(id) {
+      const dlg = document.getElementById("historyDialog");
+      const list = document.getElementById("historyList");
+      document.getElementById("historyTitle").textContent = `Recorrido de ${id}`;
+      list.innerHTML = `<li>Cargando historial...</li>`;
+      dlg.showModal();
+
+      try {
+        const res = await fetch(`/cajas/${encodeURIComponent(id)}/movimientos`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo cargar el historial.");
+        const movs = data.movimientos || [];
+        if (!movs.length) {
+          list.innerHTML = `<li>Sin movimientos registrados.</li>`;
+          return;
+        }
+        list.innerHTML = movs.map((m) => {
+          const antes = m.estado_anterior ? (ESTADO_TEXTO[m.estado_anterior] || m.estado_anterior) : "Registro inicial";
+          const nuevo = ESTADO_TEXTO[m.estado_nuevo] || m.estado_nuevo;
+          const fecha = new Date(m.creado_en).toLocaleString("es-BO");
+          return `<li><strong>${escapeHtml(antes)} → ${escapeHtml(nuevo)}</strong><br><small>${escapeHtml(fecha)}</small></li>`;
+        }).join("");
+      } catch (err) {
+        list.innerHTML = `<li>${escapeHtml(err.message)}</li>`;
+      }
+    }
+
+    async function deleteCaja(id) {
+      const ok = confirm(`¿Seguro que deseas eliminar la caja ${id}? Esta acción borrará su historial.`);
+      if (!ok) return;
+      try {
+        const res = await fetch(`/cajas/${encodeURIComponent(id)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo eliminar la caja.");
+        showToast(data.mensaje || `Caja ${id} eliminada.`);
+        await loadCajas();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    const createDialog = document.getElementById("createDialog");
+    document.getElementById("btnOpenCreate").addEventListener("click", () => createDialog.showModal());
+    document.getElementById("btnCancelCreate").addEventListener("click", () => createDialog.close());
+    document.getElementById("btnCloseHistory").addEventListener("click", () => document.getElementById("historyDialog").close());
+    document.getElementById("btnRefresh").addEventListener("click", loadCajas);
+    document.getElementById("searchInput").addEventListener("input", renderAll);
+    document.getElementById("stateFilter").addEventListener("change", renderAll);
+    document.getElementById("cityFilter").addEventListener("change", loadCajas);
+
+    document.getElementById("createForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        id: String(fd.get("id")).trim(),
+        ciudad: String(fd.get("ciudad")),
+        almacenId: String(fd.get("almacenId")).trim(),
+        tamano: String(fd.get("tamano")),
+        alquilerMensualBs: Number(fd.get("alquilerMensualBs")),
+      };
+
+      try {
+        const res = await fetch("/cajas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo crear la caja.");
+        e.target.reset();
+        createDialog.close();
+        showToast(`Caja ${payload.id} registrada.`);
+        await loadCajas();
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    });
+
+    loadCajas();
+  </script>
+</body>
+</html>
